@@ -15,6 +15,7 @@ def main():
     data = []
     for gmail_id in gmail_ids:
         path_file = gmail_service.get_attachment(gmail_id)
+        logger.info(path_file)
         pdf_reader = PdfReader(path_file)
         data.append(pdf_reader.read_data())
 
