@@ -14,8 +14,8 @@ ENGLISH_NAME_PATTERN = re.compile(r'\(([^()]*)\)\s*$')
 
 class PdfReader:
     # Reads the trade table of a PDF file and returns its rows as dictionaries.
-    def __init__(self, file_path: str):
-        self.file_path = Path(file_path)
+    def __init__(self, file_path: Path):
+        self.file_path = file_path
 
         # Fail early with a clear message instead of a pdfplumber error later.
         if not self.file_path.is_file():
