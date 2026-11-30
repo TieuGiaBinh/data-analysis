@@ -1,6 +1,7 @@
 import os
 from src.utilize.logger import get_log
 from src.services.gmail_service import GmailService
+from src.services.pdf_reader import PdfReader
 
 
 logger = get_log(__name__)
@@ -11,11 +12,13 @@ def main():
     gmail_service = GmailService(os.environ['GMAIL_CLIENT_ID'], os.environ['GMAIL_CLIENT_SECRET'], os.environ['GMAIL_REFRESH_TOKEN'])
     gmail_ids = gmail_service.get_email_ids('TCBS - ')
     logger.info(gmail_ids)
-    files = []
+    data = []
     for gmail_id in gmail_ids:
-        files.extend(gmail_service.get_attachment(gmail_id))
+        path_file = gmail_service.get_attachment(gmail_id)
+        pdf_reader = PdfReader(path_file)
+        data.append(pdf_reader.read_data())
 
-    logger.info(f'attachments: {files}')
+    logger.info(f'attachments data: {data}')
 
 
 if __name__ == '__main__':
