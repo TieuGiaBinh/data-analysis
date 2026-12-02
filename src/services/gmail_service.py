@@ -1,7 +1,5 @@
 from pathlib import Path
 import base64
-from google.auth.transport.requests import Request
-from google.oauth2.credentials import Credentials
 from googleapiclient.discovery import build
 from src.utilize.logger import get_log
 
@@ -14,20 +12,7 @@ logger = get_log(__name__)
 
 class GmailService:
     # Initializes a Gmail API client using OAuth 2.0 credentials.
-    def __init__(self, client_id, client_secret, refresh_token):
-        # Create OAuth2 credentials from the provided client ID, secret, and refresh token.
-        credentials = Credentials(
-            token=None,
-            refresh_token=refresh_token,
-            token_uri='https://oauth2.googleapis.com/token',
-            client_id=client_id,
-            client_secret=client_secret,
-            scopes=SCOPES,
-        )
-
-        # Refresh the access token before making API calls.
-        credentials.refresh(Request())
-
+    def __init__(self, credentials):
         # Build the Gmail API service instance for version v1.
         self.service = build(
             'gmail',
