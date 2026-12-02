@@ -2,7 +2,7 @@ import os
 from src.utilize.logger import get_log
 from src.services.gmail_service import GmailService
 from src.services.pdf_reader import PdfReader
-from src.services.gmail_service import build_credentials
+from src.services.google_auth import build_credentials
 
 
 logger = get_log(__name__)
