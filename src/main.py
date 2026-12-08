@@ -22,6 +22,7 @@ def main():
         logger.info(f'path_files: {path_files}')
         for path_file in path_files:
             pdf_reader = PdfReader(path_file)
+            logger.info(f'pdf reader: {pdf_reader}')
             data.append(pdf_reader.read_data())
 
     logger.info(f'attachments data: {data}')
