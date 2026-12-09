@@ -21,7 +21,8 @@ def main():
         path_files = gmail_service.get_attachment(gmail_id)
         logger.info(f'path_files: {path_files}')
         for path_file in path_files:
-            pdf_data = PdfReader(path_file)
+            pdf_reader = PdfReader(path_file)
+            pdf_data = pdf_reader.read_data()
             appending_data = format_trades(pdf_data)
             google_sheet.append_data('Giao Dich', appending_data)
             logger.info(f'Data in {path_file} was added to googlesheet')
