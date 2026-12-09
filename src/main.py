@@ -13,7 +13,7 @@ def main():
     logger.info('Data analysis project')
     credentials = build_credentials(os.environ['GMAIL_CLIENT_ID'], os.environ['GMAIL_CLIENT_SECRET'], os.environ['GMAIL_REFRESH_TOKEN'])
     gmail_service = GmailService(credentials)
-    google_sheet = GoogleSheetService(credentials, os.environ['SPREAD_SHEET_ID'])
+    # google_sheet = GoogleSheetService(credentials, os.environ['SPREAD_SHEET_ID'])
     gmail_ids = gmail_service.get_email_ids('04/12/2026 ')
     logger.info(f'gmail IDs: {gmail_ids}')
     data = []
