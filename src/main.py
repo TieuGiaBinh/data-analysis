@@ -24,7 +24,7 @@ def main():
             pdf_data = PdfReader(path_file)
             appending_data = format_trades(pdf_data)
             google_sheet.append_data('Giao Dich', appending_data)
-            logger.info(f'Data in {path_file}' was added to googlesheet)
+            logger.info(f'Data in {path_file} was added to googlesheet')
 
 
 if __name__ == '__main__':
