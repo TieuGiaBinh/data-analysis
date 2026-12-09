@@ -30,7 +30,7 @@ class GoogleSheetService:
             .append(
                 spreadsheetId=self.spreadsheet_id,
                 range=f"'{sheet_name}'!A1",
-                valueInputOption='RAW',
+                valueInputOption='USER_ENTERED',
                 insertDataOption='INSERT_ROWS',
                 body={'values': rows},
             )
