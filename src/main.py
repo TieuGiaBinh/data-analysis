@@ -20,16 +20,15 @@ def main():
     gmail_ids = gmail_service.get_email_ids(f'{previous_day} ')
     logger.info(f'gmail IDs on {previous_day}: {gmail_ids}')
     if gmail_ids is None:
-        google_sheet.append_data('History', [previous_day, 'No Transaction'])
+        google_sheet.append_data('History', [[previous_day, 'No Transaction']])
     for gmail_id in gmail_ids:
         path_files = gmail_service.get_attachment(gmail_id)
-        logger.info(f'path_files: {path_files}')
         for path_file in path_files:
             pdf_reader = PdfReader(path_file)
             pdf_data = pdf_reader.read_data()
             appending_data = format_trades(pdf_data)
             google_sheet.append_data('Transactions', appending_data)
-            google_sheet.append_data('History', [previous_day, 'Yes'])
+            google_sheet.append_data('History', [[previous_day, 'Yes']])
 
 
 if __name__ == '__main__':
