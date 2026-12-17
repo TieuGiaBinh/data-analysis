@@ -41,8 +41,8 @@ class GoogleSheetService:
         logger.info(f'{added} rows appended to {sheet_name}')
         return added
 
-    def get_column_values(self, sheet_name: str, column: str = 'A') -> list:
-        """Return the displayed values of one column of a sheet.
+    def get_rows(self, sheet_name: str, columns: str = 'A:B') -> list:
+        """Return the displayed values of some columns of a sheet, row by row.
 
         Values are read as formatted strings (what the sheet shows), so a
         date cell comes back like ``'09/12/2026'`` when the column uses the
@@ -50,33 +50,32 @@ class GoogleSheetService:
 
         Args:
             sheet_name: Name of the tab, e.g. ``'History'``.
-            column: Column letter to read. Defaults to ``'A'``.
+            columns: Column range in A1 notation, without row numbers.
+                Defaults to ``'A:B'``.
 
         Returns:
-            A list of strings, one per row from row 1 down to the last
-            non-empty cell of the column (header included). Empty cells in
-            between come back as ``''``. Empty list if the column is empty.
+            A list of rows (lists of strings) from row 1 down to the last
+            non-empty row, header included. Trailing empty cells of a row
+            are left out by the API, so rows can be shorter than the range
+            (an empty row is ``[]``). Empty list if the range is empty.
 
         Raises:
             googleapiclient.errors.HttpError: If the request fails, e.g. the
                 tab does not exist or the credentials lack the Sheets scope.
 
         Example:
-            >>> sheet.get_column_values('History')
-            ['Date', '09/12/2026', '10/12/2026']
+            >>> sheet.get_rows('History')
+            [['Date', 'Update data'], ['09/12/2026', 'Yes']]
         """
         response = (
             self.service.spreadsheets()
             .values()
             .get(
                 spreadsheetId=self.spreadsheet_id,
-                range=f"'{sheet_name}'!{column}:{column}",
-                majorDimension='COLUMNS',
+                range=f"'{sheet_name}'!{columns}",
             )
             .execute()
         )
 
-        # With majorDimension=COLUMNS the API returns [[cell1, cell2, ...]];
-        # the 'values' key is missing entirely when the column is empty.
-        columns = response.get('values', [])
-        return columns[0] if columns else []
+        # The 'values' key is missing entirely when the range is empty.
+        return response.get('values', [])
