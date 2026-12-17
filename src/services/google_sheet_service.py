@@ -40,3 +40,43 @@ class GoogleSheetService:
         added = response.get('updates', {}).get('updatedRows', 0)
         logger.info(f'{added} rows appended to {sheet_name}')
         return added
+
+    def get_column_values(self, sheet_name: str, column: str = 'A') -> list:
+        """Return the displayed values of one column of a sheet.
+
+        Values are read as formatted strings (what the sheet shows), so a
+        date cell comes back like ``'09/12/2026'`` when the column uses the
+        ``dd/mm/yyyy`` format.
+
+        Args:
+            sheet_name: Name of the tab, e.g. ``'History'``.
+            column: Column letter to read. Defaults to ``'A'``.
+
+        Returns:
+            A list of strings, one per row from row 1 down to the last
+            non-empty cell of the column (header included). Empty cells in
+            between come back as ``''``. Empty list if the column is empty.
+
+        Raises:
+            googleapiclient.errors.HttpError: If the request fails, e.g. the
+                tab does not exist or the credentials lack the Sheets scope.
+
+        Example:
+            >>> sheet.get_column_values('History')
+            ['Date', '09/12/2026', '10/12/2026']
+        """
+        response = (
+            self.service.spreadsheets()
+            .values()
+            .get(
+                spreadsheetId=self.spreadsheet_id,
+                range=f"'{sheet_name}'!{column}:{column}",
+                majorDimension='COLUMNS',
+            )
+            .execute()
+        )
+
+        # With majorDimension=COLUMNS the API returns [[cell1, cell2, ...]];
+        # the 'values' key is missing entirely when the column is empty.
+        columns = response.get('values', [])
+        return columns[0] if columns else []
