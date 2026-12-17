@@ -1,20 +1,25 @@
 """Daily job that copies yesterday's TCBS trades from Gmail to Google Sheets.
 
-This is the entry point of the project. It is run once a day by the GitHub
-Actions workflow ``.github/workflows/main.yml`` (at 03:16 UTC, i.e. 10:16
-Vietnam time) with ``python -m src.main``. For the previous day (Vietnam
-time) it:
+This is the entry point of the project. It is run twice a day by the GitHub
+Actions workflow ``.github/workflows/main.yml`` (at 02:16 and 11:16 Vietnam
+time, i.e. 19:16 and 04:16 UTC) with ``python -m src.main``. Both runs
+process the same day; the second one only does work if the first one did
+not record that day in ``History`` (see step 1). For the previous day
+(Vietnam time) it:
 
-1. Checks the ``Date`` column (column A) of the ``History`` tab. If the date
-   is already there (``Yes``, ``No Transaction`` or ``Manual update``), the
-   day was already processed and the job stops without changing anything.
-   This makes re-runs (e.g. a manual ``workflow_dispatch``) safe: trades are
-   never appended twice.
+1. Reads the ``History`` tab (column A ``Date``, column B status). If the
+   date already has a ``Yes`` or ``Manual update`` row, the day's trades
+   are in the sheet and the job stops without changing anything, so a
+   second run (or a manual ``workflow_dispatch``) never appends trades
+   twice. A ``No Transaction`` row does NOT stop the job: the trade email
+   may simply have arrived after the 02:16 run, so the 11:16 run searches
+   Gmail again.
 2. Finds the Gmail messages whose subject contains that date.
 3. Downloads every PDF attachment of those messages.
 4. Reads the trade table of each PDF and formats it as sheet rows.
 5. Appends the rows to the ``Transactions`` tab and writes a status row
-   (date + ``Yes`` / ``No Transaction``) to the ``History`` tab.
+   (date + ``Yes``) to the ``History`` tab. If no email is found, writes
+   (date + ``No Transaction``) instead, unless that row already exists.
 
 Required environment variables (stored as GitHub Actions secrets):
     GMAIL_CLIENT_ID: OAuth client ID from Google Cloud Console.
@@ -35,16 +40,19 @@ from src.utilize.date_helper import get_previous_day
 
 logger = get_log(__name__)
 
-# Tab that keeps one status row per processed day; column A holds the date.
+# Tab that keeps one status row per processed day; column A holds the date,
+# column B the status.
 HISTORY_SHEET = 'History'
+# Statuses meaning the day's trades are already in the Transactions tab.
+DONE_STATUSES = {'Yes', 'Manual update'}
+NO_TRANSACTION = 'No Transaction'
 
 
-def is_already_updated(google_sheet: GoogleSheetService, day: str) -> bool:
-    """Check whether a day already has a status row in the History tab.
+def get_history_statuses(google_sheet: GoogleSheetService, day: str) -> set:
+    """Return the statuses already recorded for a day in the History tab.
 
-    Compares ``day`` with every displayed value of column A of the
-    ``History`` tab. Any row with that date counts, whatever its status
-    (``Yes``, ``No Transaction`` or ``Manual update``).
+    Reads columns A (date) and B (status) of the ``History`` tab and
+    collects column B of every row whose date equals ``day``.
 
     Args:
         google_sheet: Sheets client for the target spreadsheet.
@@ -52,19 +60,25 @@ def is_already_updated(google_sheet: GoogleSheetService, day: str) -> bool:
             e.g. ``'09/12/2026'`` (``dd/mm/YYYY``).
 
     Returns:
-        True if ``day`` is found in column A, otherwise False.
+        The set of statuses found for ``day``, e.g. ``{'No Transaction'}``
+        or ``{'No Transaction', 'Yes'}``. A row with a date but no status
+        adds ``''``. Empty set if the day is not in the tab.
 
     Raises:
         googleapiclient.errors.HttpError: If the History tab cannot be read.
 
     Example:
-        >>> is_already_updated(google_sheet, '09/12/2026')
-        True
+        >>> get_history_statuses(google_sheet, '12/12/2026')
+        {'No Transaction'}
     """
-    # Values are read as displayed text, so the column must keep the
-    # dd/mm/yyyy format; strip() ignores stray spaces typed by hand.
-    dates = google_sheet.get_column_values(HISTORY_SHEET, 'A')
-    return day in (value.strip() for value in dates)
+    statuses = set()
+    for row in google_sheet.get_rows(HISTORY_SHEET, 'A:B'):
+        # Values are read as displayed text, so column A must keep the
+        # dd/mm/yyyy format; strip() ignores stray spaces typed by hand.
+        # The API drops trailing empty cells, so a row may have 0 or 1 cells.
+        if row and row[0].strip() == day:
+            statuses.add(row[1].strip() if len(row) > 1 else '')
+    return statuses
 
 
 def main():
@@ -72,19 +86,22 @@ def main():
 
     Builds one set of OAuth credentials shared by the Gmail and Sheets
     clients and computes yesterday's date (``dd/mm/YYYY``, Vietnam time).
-    If that date is already in column A of the ``History`` tab, logs a
-    message and returns without touching Gmail or the sheet. Otherwise it
-    searches Gmail for messages whose subject contains the date, then for
-    every PDF attachment: parses the trade table, appends the formatted rows
-    to the ``Transactions`` tab and appends ``[date, 'Yes']`` to the
-    ``History`` tab. If no message is found, appends
-    ``[date, 'No Transaction']`` to ``History`` instead.
+    If the ``History`` tab already has a ``Yes`` or ``Manual update`` row
+    for that date, logs a message and returns without touching Gmail or the
+    sheet. Otherwise it searches Gmail for messages whose subject contains
+    the date, then for every PDF attachment: parses the trade table, appends
+    the formatted rows to the ``Transactions`` tab and appends
+    ``[date, 'Yes']`` to the ``History`` tab. If no message is found, appends
+    ``[date, 'No Transaction']`` to ``History``, but only when the day does
+    not have that row yet (the 02:16 run may have written it already).
 
     Side effects:
         Downloads PDF attachments into the current working directory
         (named ``<gmail_id>_<filename>.pdf``) and appends rows to the
         Google Spreadsheet given by ``SPREAD_SHEET_ID``. Nothing is
-        downloaded or written when the day is already in ``History``.
+        downloaded or written when the day already has a ``Yes`` or
+        ``Manual update`` row in ``History``. An earlier ``No Transaction``
+        row is left in place when trades are found later.
 
     Raises:
         KeyError: If one of the required environment variables is not set.
@@ -104,10 +121,12 @@ def main():
     # "yesterday" in Vietnam time (format dd/mm/YYYY, e.g. '09/12/2026').
     previous_day = get_previous_day()
 
-    # Stop early if this day was already processed (by an earlier run or by
-    # hand), so re-running the job never appends the same trades twice.
-    if is_already_updated(google_sheet, previous_day):
-        logger.info(f'{previous_day} is already in {HISTORY_SHEET}, data was updated before. Stop.')
+    # Stop early if this day's trades are already in the sheet (written by an
+    # earlier run or by hand), so re-running never appends them twice.
+    # 'No Transaction' does not stop the job: the email may come in late.
+    statuses = get_history_statuses(google_sheet, previous_day)
+    if statuses & DONE_STATUSES:
+        logger.info(f'{previous_day} is already in {HISTORY_SHEET} ({", ".join(sorted(statuses))}), data was updated before. Stop.')
         return
 
     # The trade-result emails carry the trading date in their subject, so the
@@ -117,7 +136,12 @@ def main():
     # Record days without any trade email in the History tab.
     # NOTE: get_email_ids() returns an empty list (never None) when nothing
     if len(gmail_ids) == 0:
-        google_sheet.append_data(HISTORY_SHEET, [[previous_day, 'No Transaction']])
+        # Write 'No Transaction' only once per day, even if both runs find
+        # no email.
+        if NO_TRANSACTION in statuses:
+            logger.info(f'{previous_day} already marked {NO_TRANSACTION}, nothing to write')
+        else:
+            google_sheet.append_data(HISTORY_SHEET, [[previous_day, NO_TRANSACTION]])
     for gmail_id in gmail_ids:
         # Saves each PDF attachment to disk and returns the file paths.
         path_files = gmail_service.get_attachment(gmail_id)
