@@ -19,7 +19,8 @@ not record that day in ``History`` (see step 1). For the previous day
 4. Reads the trade table of each PDF and formats it as sheet rows.
 5. Appends the rows to the ``Transactions`` tab and writes a status row
    (date + ``Yes``) to the ``History`` tab. If no email is found, writes
-   (date + ``No Transaction``) instead, unless that row already exists.
+   (date + ``No Transaction``) instead, or (date + ``Weekend``) when the
+   day is a Saturday or Sunday, unless such a row already exists.
 
 Required environment variables (stored as GitHub Actions secrets):
     GMAIL_CLIENT_ID: OAuth client ID from Google Cloud Console.
@@ -35,7 +36,7 @@ from src.services.pdf_reader import PdfReader
 from src.services.google_auth import build_credentials
 from src.services.google_sheet_service import GoogleSheetService
 from src.utilize.trade_formatter import format_trades
-from src.utilize.date_helper import get_previous_day
+from src.utilize.date_helper import get_previous_day, is_weekend
 
 
 logger = get_log(__name__)
@@ -46,6 +47,8 @@ HISTORY_SHEET = 'History'
 # Statuses meaning the day's trades are already in the Transactions tab.
 DONE_STATUSES = {'Yes', 'Manual update'}
 NO_TRANSACTION = 'No Transaction'
+# Written instead of NO_TRANSACTION on Saturdays and Sundays (market closed).
+WEEKEND = 'Weekend'
 
 
 def get_history_statuses(google_sheet: GoogleSheetService, day: str) -> set:
@@ -92,8 +95,9 @@ def main():
     the date, then for every PDF attachment: parses the trade table, appends
     the formatted rows to the ``Transactions`` tab and appends
     ``[date, 'Yes']`` to the ``History`` tab. If no message is found, appends
-    ``[date, 'No Transaction']`` to ``History``, but only when the day does
-    not have that row yet (the 02:16 run may have written it already).
+    ``[date, 'No Transaction']`` to ``History`` (``[date, 'Weekend']`` for a
+    Saturday or Sunday), but only when the day does not have such a row yet
+    (the 02:16 run may have written it already).
 
     Side effects:
         Downloads PDF attachments into the current working directory
@@ -136,12 +140,14 @@ def main():
     # Record days without any trade email in the History tab.
     # NOTE: get_email_ids() returns an empty list (never None) when nothing
     if len(gmail_ids) == 0:
-        # Write 'No Transaction' only once per day, even if both runs find
-        # no email.
-        if NO_TRANSACTION in statuses:
-            logger.info(f'{previous_day} already marked {NO_TRANSACTION}, nothing to write')
+        # The market is closed on Saturday and Sunday, so label those days
+        # 'Weekend' instead of 'No Transaction'.
+        status = WEEKEND if is_weekend(previous_day) else NO_TRANSACTION
+        # Write the status only once per day, even if both runs find no email.
+        if statuses & {NO_TRANSACTION, WEEKEND}:
+            logger.info(f'{previous_day} already marked {", ".join(sorted(statuses))}, nothing to write')
         else:
-            google_sheet.append_data(HISTORY_SHEET, [[previous_day, NO_TRANSACTION]])
+            google_sheet.append_data(HISTORY_SHEET, [[previous_day, status]])
     for gmail_id in gmail_ids:
         # Saves each PDF attachment to disk and returns the file paths.
         path_files = gmail_service.get_attachment(gmail_id)
