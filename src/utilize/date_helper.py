@@ -43,3 +43,28 @@ def get_previous_day(date_format: str = '%d/%m/%Y') -> str:
     # (e.g. 01/01/2027 -> '31/12/2026').
     previous_day = today - timedelta(days=1)
     return previous_day.strftime(date_format)
+
+
+def is_weekend(day: str, date_format: str = '%d/%m/%Y') -> bool:
+    """Return whether a date string falls on a Saturday or Sunday.
+
+    Args:
+        day: Date to check, e.g. ``'12/12/2026'``.
+        date_format: :meth:`datetime.datetime.strptime` pattern of ``day``.
+            Defaults to ``'%d/%m/%Y'``, the format returned by
+            :func:`get_previous_day`.
+
+    Returns:
+        ``True`` for Saturday and Sunday, ``False`` for Monday to Friday.
+
+    Raises:
+        ValueError: If ``day`` does not match ``date_format``.
+
+    Example:
+        >>> is_weekend('12/12/2026')  # Saturday
+        True
+        >>> is_weekend('14/12/2026')  # Monday
+        False
+    """
+    # weekday(): Monday is 0, Saturday is 5, Sunday is 6.
+    return datetime.strptime(day, date_format).weekday() >= 5
